@@ -92,7 +92,7 @@ func loadDotEnv(path string) {
 		}
 		// Only set if not already set in environment
 		if os.Getenv(key) == "" {
-			os.Setenv(key, value)
+			_ = os.Setenv(key, value)
 		}
 	}
 }

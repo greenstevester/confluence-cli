@@ -363,7 +363,10 @@ func runPageDelete(args []string) {
 	if !confirm {
 		fmt.Fprintf(os.Stderr, "Delete page %s? (use --confirm to skip this prompt) [y/N]: ", pageID)
 		var answer string
-		fmt.Scanln(&answer)
+		if _, err := fmt.Scanln(&answer); err != nil {
+			fmt.Fprintln(os.Stderr, "Cancelled")
+			return
+		}
 		if answer != "y" && answer != "Y" && answer != "yes" {
 			fmt.Fprintln(os.Stderr, "Cancelled")
 			return

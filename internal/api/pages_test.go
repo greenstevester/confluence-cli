@@ -41,7 +41,9 @@ func TestListPages(t *testing.T) {
 			Limit: 25,
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(resp)
+		if err := json.NewEncoder(w).Encode(resp); err != nil {
+			t.Errorf("encode response: %v", err)
+		}
 	}))
 	defer srv.Close()
 
@@ -77,7 +79,9 @@ func TestGetPage(t *testing.T) {
 			},
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(page)
+		if err := json.NewEncoder(w).Encode(page); err != nil {
+			t.Errorf("encode response: %v", err)
+		}
 	}))
 	defer srv.Close()
 
@@ -101,7 +105,9 @@ func TestCreatePage(t *testing.T) {
 		}
 
 		var req CreatePageRequest
-		json.NewDecoder(r.Body).Decode(&req)
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Errorf("decode request: %v", err)
+		}
 		if req.Title != "New Page" {
 			t.Errorf("expected title 'New Page', got %q", req.Title)
 		}
@@ -111,7 +117,9 @@ func TestCreatePage(t *testing.T) {
 
 		page := Page{ID: "999", Title: "New Page", Status: "current"}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(page)
+		if err := json.NewEncoder(w).Encode(page); err != nil {
+			t.Errorf("encode response: %v", err)
+		}
 	}))
 	defer srv.Close()
 

@@ -22,7 +22,9 @@ func TestListSpaces(t *testing.T) {
 			Limit: 25,
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(resp)
+		if err := json.NewEncoder(w).Encode(resp); err != nil {
+			t.Errorf("encode response: %v", err)
+		}
 	}))
 	defer srv.Close()
 
@@ -52,7 +54,9 @@ func TestGetSpace(t *testing.T) {
 			Status: "current",
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(space)
+		if err := json.NewEncoder(w).Encode(space); err != nil {
+			t.Errorf("encode response: %v", err)
+		}
 	}))
 	defer srv.Close()
 

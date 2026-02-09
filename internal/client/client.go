@@ -80,7 +80,7 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 	var lastErr error
 	for attempt := 0; attempt <= c.retries; attempt++ {
 		if attempt > 0 {
-			backoff := time.Duration(1<<uint(attempt-1)) * time.Second
+			backoff := time.Duration(1<<(attempt-1)) * time.Second //nolint:gosec // attempt is bounded by c.retries (max 3)
 			if backoff > 10*time.Second {
 				backoff = 10 * time.Second
 			}
@@ -121,7 +121,7 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 
 		if resp.StatusCode == 429 || resp.StatusCode >= 500 {
 			body := readTruncatedBody(resp.Body)
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			lastErr = &APIError{StatusCode: resp.StatusCode, Operation: operation, Body: body}
 			continue
 		}

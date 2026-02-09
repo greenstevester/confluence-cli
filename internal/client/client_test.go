@@ -29,7 +29,9 @@ func TestGet_Success(t *testing.T) {
 			t.Errorf("wrong user-agent: %s", r.Header.Get("User-Agent"))
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(expected)
+		if err := json.NewEncoder(w).Encode(expected); err != nil {
+			t.Errorf("encode response: %v", err)
+		}
 	}))
 	defer srv.Close()
 
@@ -47,7 +49,9 @@ func TestGet_Success(t *testing.T) {
 func TestGet_404(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
-		w.Write([]byte(`{"message":"not found"}`))
+		if _, err := w.Write([]byte(`{"message":"not found"}`)); err != nil {
+			t.Errorf("write response: %v", err)
+		}
 	}))
 	defer srv.Close()
 
@@ -85,11 +89,15 @@ func TestGet_RetryOn5xx(t *testing.T) {
 		n := attempts.Add(1)
 		if n <= 2 {
 			w.WriteHeader(http.StatusServiceUnavailable)
-			w.Write([]byte("temporarily unavailable"))
+			if _, err := w.Write([]byte("temporarily unavailable")); err != nil {
+				t.Errorf("write response: %v", err)
+			}
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+		if err := json.NewEncoder(w).Encode(map[string]string{"status": "ok"}); err != nil {
+			t.Errorf("encode response: %v", err)
+		}
 	}))
 	defer srv.Close()
 
@@ -113,12 +121,16 @@ func TestPost_Success(t *testing.T) {
 			t.Errorf("expected POST, got %s", r.Method)
 		}
 		var body map[string]string
-		json.NewDecoder(r.Body).Decode(&body)
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode request: %v", err)
+		}
 		if body["title"] != "Test Page" {
 			t.Errorf("expected title 'Test Page', got %q", body["title"])
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]string{"id": "123", "title": "Test Page"})
+		if err := json.NewEncoder(w).Encode(map[string]string{"id": "123", "title": "Test Page"}); err != nil {
+			t.Errorf("encode response: %v", err)
+		}
 	}))
 	defer srv.Close()
 
