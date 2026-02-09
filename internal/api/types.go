@@ -22,15 +22,16 @@ type ResponseLinks struct {
 
 // Page represents a Confluence page in list results.
 type Page struct {
-	ID       string        `json:"id"`
-	Type     string        `json:"type"`
-	Status   string        `json:"status"`
-	Title    string        `json:"title"`
-	Space    *PageSpace    `json:"space,omitempty"`
-	Version  *Version      `json:"version,omitempty"`
-	Body     *PageBody     `json:"body,omitempty"`
-	Links    ResponseLinks `json:"_links"`
-	Ancestors []PageRef    `json:"ancestors,omitempty"`
+	ID        string        `json:"id"`
+	Type      string        `json:"type"`
+	Status    string        `json:"status"`
+	Title     string        `json:"title"`
+	Space     *PageSpace    `json:"space,omitempty"`
+	Version   *Version      `json:"version,omitempty"`
+	Body      *PageBody     `json:"body,omitempty"`
+	History   *History      `json:"history,omitempty"`
+	Links     ResponseLinks `json:"_links"`
+	Ancestors []PageRef     `json:"ancestors,omitempty"`
 }
 
 // PageSpace is the embedded space object in a page response.
@@ -78,15 +79,28 @@ type User struct {
 	DisplayName string `json:"displayName,omitempty"`
 }
 
+// History holds page creation and modification metadata.
+type History struct {
+	CreatedBy   *User        `json:"createdBy,omitempty"`
+	CreatedDate time.Time    `json:"createdDate,omitempty"`
+	LastUpdated *LastUpdated `json:"lastUpdated,omitempty"`
+}
+
+// LastUpdated holds the most recent modification info.
+type LastUpdated struct {
+	By   *User     `json:"by,omitempty"`
+	When time.Time `json:"when,omitempty"`
+}
+
 // Space represents a Confluence space.
 type Space struct {
-	ID          int              `json:"id"`
-	Key         string           `json:"key"`
-	Name        string           `json:"name"`
-	Type        string           `json:"type"`
-	Status      string           `json:"status"`
+	ID          int               `json:"id"`
+	Key         string            `json:"key"`
+	Name        string            `json:"name"`
+	Type        string            `json:"type"`
+	Status      string            `json:"status"`
 	Description *SpaceDescription `json:"description,omitempty"`
-	Links       ResponseLinks    `json:"_links"`
+	Links       ResponseLinks     `json:"_links"`
 }
 
 // SpaceDescription holds space description in different formats.
@@ -109,25 +123,27 @@ type SearchResponse struct {
 
 // SearchResult is an individual search hit.
 type SearchResult struct {
-	Content              *SearchResultContent   `json:"content,omitempty"`
-	Title                string                 `json:"title"`
-	Excerpt              string                 `json:"excerpt"`
-	URL                  string                 `json:"url"`
-	EntityType           string                 `json:"entityType"`
-	LastModified         time.Time              `json:"lastModified,omitempty"`
-	FriendlyLastModified string                 `json:"friendlyLastModified,omitempty"`
-	Score                float64                `json:"score,omitempty"`
+	Content               *SearchResultContent   `json:"content,omitempty"`
+	Title                 string                 `json:"title"`
+	Excerpt               string                 `json:"excerpt"`
+	URL                   string                 `json:"url"`
+	EntityType            string                 `json:"entityType"`
+	LastModified          time.Time              `json:"lastModified,omitempty"`
+	FriendlyLastModified  string                 `json:"friendlyLastModified,omitempty"`
+	Score                 float64                `json:"score,omitempty"`
 	ResultGlobalContainer *SearchResultContainer `json:"resultGlobalContainer,omitempty"`
 }
 
 // SearchResultContent holds the content details inside a search result.
 type SearchResultContent struct {
-	ID     string              `json:"id"`
-	Type   string              `json:"type"`
-	Status string              `json:"status"`
-	Title  string              `json:"title"`
-	Space  *SearchResultSpace  `json:"space,omitempty"`
-	Links  *SearchResultLinks  `json:"_links,omitempty"`
+	ID      string             `json:"id"`
+	Type    string             `json:"type"`
+	Status  string             `json:"status"`
+	Title   string             `json:"title"`
+	Space   *SearchResultSpace `json:"space,omitempty"`
+	History *History           `json:"history,omitempty"`
+	Version *Version           `json:"version,omitempty"`
+	Links   *SearchResultLinks `json:"_links,omitempty"`
 }
 
 // SearchResultSpace is the space info embedded in a search result.
@@ -153,12 +169,12 @@ type SearchResultContainer struct {
 
 // CreatePageRequest is the JSON body for creating a Confluence page.
 type CreatePageRequest struct {
-	Type      string          `json:"type"`
-	Title     string          `json:"title"`
-	Space     SpaceKeyRef     `json:"space"`
-	Ancestors []IDRef         `json:"ancestors,omitempty"`
-	Body      CreatePageBody  `json:"body"`
-	Status    string          `json:"status,omitempty"`
+	Type      string         `json:"type"`
+	Title     string         `json:"title"`
+	Space     SpaceKeyRef    `json:"space"`
+	Ancestors []IDRef        `json:"ancestors,omitempty"`
+	Body      CreatePageBody `json:"body"`
+	Status    string         `json:"status,omitempty"`
 }
 
 // SpaceKeyRef is a reference to a space by key.

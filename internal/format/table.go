@@ -18,6 +18,16 @@ func (f *TableFormatter) FormatPages(w io.Writer, pages []PageRow) error {
 	return tw.Flush()
 }
 
+func (f *TableFormatter) FormatRichPages(w io.Writer, pages []RichPageRow) error {
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "ID\tTITLE\tSPACE\tCREATED BY\tCREATED\tMODIFIED BY\tMODIFIED")
+	for _, p := range pages {
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+			p.ID, p.Title, p.Space, p.CreatedBy, p.CreatedDate, p.ModifiedBy, p.ModifiedDate)
+	}
+	return tw.Flush()
+}
+
 func (f *TableFormatter) FormatPage(w io.Writer, page PageDetail) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintf(tw, "ID:\t%s\n", page.ID)
@@ -25,6 +35,18 @@ func (f *TableFormatter) FormatPage(w io.Writer, page PageDetail) error {
 	fmt.Fprintf(tw, "Space:\t%s\n", page.Space)
 	fmt.Fprintf(tw, "Status:\t%s\n", page.Status)
 	fmt.Fprintf(tw, "Version:\t%d\n", page.Version)
+	if page.CreatedBy != "" {
+		fmt.Fprintf(tw, "Created By:\t%s\n", page.CreatedBy)
+	}
+	if page.CreatedDate != "" {
+		fmt.Fprintf(tw, "Created:\t%s\n", page.CreatedDate)
+	}
+	if page.ModifiedBy != "" {
+		fmt.Fprintf(tw, "Modified By:\t%s\n", page.ModifiedBy)
+	}
+	if page.ModifiedDate != "" {
+		fmt.Fprintf(tw, "Modified:\t%s\n", page.ModifiedDate)
+	}
 	if page.URL != "" {
 		fmt.Fprintf(tw, "URL:\t%s\n", page.URL)
 	}

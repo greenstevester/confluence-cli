@@ -12,6 +12,10 @@ func (f *JSONFormatter) FormatPages(w io.Writer, pages []PageRow) error {
 	return writeJSON(w, map[string]any{"results": pages, "size": len(pages)})
 }
 
+func (f *JSONFormatter) FormatRichPages(w io.Writer, pages []RichPageRow) error {
+	return writeJSON(w, map[string]any{"results": pages, "size": len(pages)})
+}
+
 func (f *JSONFormatter) FormatPage(w io.Writer, page PageDetail) error {
 	return writeJSON(w, page)
 }

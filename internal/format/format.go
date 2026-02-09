@@ -25,6 +25,7 @@ func ParseMode(s string) Mode {
 type Formatter interface {
 	FormatPages(w io.Writer, pages []PageRow) error
 	FormatPage(w io.Writer, page PageDetail) error
+	FormatRichPages(w io.Writer, pages []RichPageRow) error
 	FormatSpaces(w io.Writer, spaces []SpaceRow) error
 	FormatSpace(w io.Writer, space SpaceDetail) error
 	FormatSearch(w io.Writer, results []SearchRow, totalSize int) error
@@ -48,15 +49,30 @@ type PageRow struct {
 	Version int    `json:"version"`
 }
 
+// RichPageRow holds page data with creator/modifier metadata for list display.
+type RichPageRow struct {
+	ID           string `json:"id"`
+	Title        string `json:"title"`
+	Space        string `json:"space"`
+	CreatedBy    string `json:"createdBy,omitempty"`
+	CreatedDate  string `json:"createdDate,omitempty"`
+	ModifiedBy   string `json:"modifiedBy,omitempty"`
+	ModifiedDate string `json:"modifiedDate,omitempty"`
+}
+
 // PageDetail holds full page data for single-page display.
 type PageDetail struct {
-	ID      string `json:"id"`
-	Title   string `json:"title"`
-	Space   string `json:"space"`
-	Status  string `json:"status"`
-	Version int    `json:"version"`
-	Body    string `json:"body,omitempty"`
-	URL     string `json:"url,omitempty"`
+	ID           string `json:"id"`
+	Title        string `json:"title"`
+	Space        string `json:"space"`
+	Status       string `json:"status"`
+	Version      int    `json:"version"`
+	CreatedBy    string `json:"createdBy,omitempty"`
+	CreatedDate  string `json:"createdDate,omitempty"`
+	ModifiedBy   string `json:"modifiedBy,omitempty"`
+	ModifiedDate string `json:"modifiedDate,omitempty"`
+	Body         string `json:"body,omitempty"`
+	URL          string `json:"url,omitempty"`
 }
 
 // SpaceRow holds space data for list display.

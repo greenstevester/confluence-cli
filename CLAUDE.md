@@ -33,7 +33,7 @@ CLI (cmd/ccli/main.go)  →  API Layer (internal/api/)  →  HTTP Client (intern
 ```
 
 - **`cmd/ccli/main.go`**: Entry point with manual two-level subcommand dispatch (`ccli page list`, `ccli space get`). Each `run*` function creates its own `flag.FlagSet` — no CLI framework used.
-- **`internal/api/`**: Typed API service structs (`PageService`, `SpaceService`, `SearchService`) that build query params, call client, and decode JSON. Uses generic `PaginatedResponse[T]` for list endpoints. All Confluence REST types live in `types.go`.
+- **`internal/api/`**: Typed API service structs (`PageService`, `SpaceService`, `SearchService`) that build query params, call client, and decode JSON. Uses generic `PaginatedResponse[T]` for list endpoints. All Confluence REST types live in `types.go`. CQL query builder in `cql.go` (pure function, no HTTP coupling).
 - **`internal/client/`**: Shared HTTP client with Bearer auth, retry with exponential backoff on 429/5xx (1s→2s→4s, capped at 10s), 10MB response size limit.
 - **`internal/client/errors.go`**: `APIError` struct with sentinel checks: `IsNotFound()`, `IsAuthError()`, `IsRateLimited()`. Error messages match specific HTTP status codes (401→"Authentication failed", 403→"Permission denied", etc.).
 - **`internal/config/`**: Loads `.env` file (CWD) → environment variables → error if required fields missing. Env vars take priority over `.env` values.
@@ -80,3 +80,5 @@ golangci-lint v2.4.0 with `version: "2"` config format (`.golangci.yml`). Notabl
 | `space list` | GET | `/rest/api/space` |
 | `space get` | GET | `/rest/api/space/{key}` |
 | `search` | GET | `/rest/api/search` |
+| `find` | GET | `/rest/api/search` (with CQL builder + history expand) |
+| `pages` | GET | `/rest/api/search` (with CQL builder + history expand) |

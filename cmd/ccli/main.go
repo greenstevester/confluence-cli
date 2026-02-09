@@ -55,6 +55,10 @@ func main() {
 		runSpaceCommand(os.Args[2:])
 	case "search":
 		runSearchCommand(os.Args[2:])
+	case "find":
+		runFindCommand(os.Args[2:])
+	case "pages":
+		runPagesCommand(os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "Unknown command: %s\n\n", cmd)
 		printUsage()
@@ -65,6 +69,8 @@ func main() {
 func printUsage() {
 	fmt.Fprintf(os.Stderr, "ccli - Confluence CLI %s\n\n", version)
 	fmt.Fprintf(os.Stderr, "Usage:\n")
+	fmt.Fprintf(os.Stderr, "  ccli find           Full-text search with filters\n")
+	fmt.Fprintf(os.Stderr, "  ccli pages          List/filter pages by metadata\n")
 	fmt.Fprintf(os.Stderr, "  ccli page list      List pages in a space\n")
 	fmt.Fprintf(os.Stderr, "  ccli page get       Get a page by ID\n")
 	fmt.Fprintf(os.Stderr, "  ccli page create    Create a new page\n")
@@ -72,7 +78,7 @@ func printUsage() {
 	fmt.Fprintf(os.Stderr, "  ccli page delete    Delete a page\n")
 	fmt.Fprintf(os.Stderr, "  ccli space list     List spaces\n")
 	fmt.Fprintf(os.Stderr, "  ccli space get      Get a space by key\n")
-	fmt.Fprintf(os.Stderr, "  ccli search         Search with CQL\n")
+	fmt.Fprintf(os.Stderr, "  ccli search         Search with raw CQL\n")
 	fmt.Fprintf(os.Stderr, "  ccli version        Show version\n")
 	fmt.Fprintf(os.Stderr, "  ccli help           Show this help\n")
 	fmt.Fprintf(os.Stderr, "\nGlobal flags:\n")
@@ -127,6 +133,25 @@ func exitOnError(err error) {
 	}
 }
 
+// formatTime formats a time.Time as "2006-01-02 15:04" or returns "" for zero values.
+func formatTime(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.Format("2006-01-02 15:04")
+}
+
+// displayName returns the best available name for a User, or "" if nil.
+func displayName(u *api.User) string {
+	if u == nil {
+		return ""
+	}
+	if u.DisplayName != "" {
+		return u.DisplayName
+	}
+	return u.Username
+}
+
 // --- Page commands ---
 
 func runPageCommand(args []string) {
@@ -179,27 +204,30 @@ func runPageList(args []string) {
 	resp, err := svc.ListPages(ctx, spaceKey, title, status, limit)
 	exitOnError(err)
 
-	rows := make([]format.PageRow, len(resp.Results))
+	rows := make([]format.RichPageRow, len(resp.Results))
 	for i, p := range resp.Results {
 		spaceLabel := ""
 		if p.Space != nil {
 			spaceLabel = p.Space.Key
 		}
-		ver := 0
-		if p.Version != nil {
-			ver = p.Version.Number
+		row := format.RichPageRow{
+			ID:    p.ID,
+			Title: p.Title,
+			Space: spaceLabel,
 		}
-		rows[i] = format.PageRow{
-			ID:      p.ID,
-			Title:   p.Title,
-			Space:   spaceLabel,
-			Status:  p.Status,
-			Version: ver,
+		if p.History != nil {
+			row.CreatedBy = displayName(p.History.CreatedBy)
+			row.CreatedDate = formatTime(p.History.CreatedDate)
+			if p.History.LastUpdated != nil {
+				row.ModifiedBy = displayName(p.History.LastUpdated.By)
+				row.ModifiedDate = formatTime(p.History.LastUpdated.When)
+			}
 		}
+		rows[i] = row
 	}
 
 	f := format.New(format.ParseMode(output))
-	exitOnError(f.FormatPages(os.Stdout, rows))
+	exitOnError(f.FormatRichPages(os.Stdout, rows))
 }
 
 func runPageGet(args []string) {
@@ -248,6 +276,14 @@ func runPageGet(args []string) {
 		Version: ver,
 		Body:    bodyContent,
 		URL:     page.Links.Self,
+	}
+	if page.History != nil {
+		detail.CreatedBy = displayName(page.History.CreatedBy)
+		detail.CreatedDate = formatTime(page.History.CreatedDate)
+		if page.History.LastUpdated != nil {
+			detail.ModifiedBy = displayName(page.History.LastUpdated.By)
+			detail.ModifiedDate = formatTime(page.History.LastUpdated.When)
+		}
 	}
 
 	f := format.New(format.ParseMode(output))
@@ -539,4 +575,132 @@ func runSearchCommand(args []string) {
 
 	f := format.New(format.ParseMode(output))
 	exitOnError(f.FormatSearch(os.Stdout, rows, resp.TotalSize))
+}
+
+// --- Find command ---
+
+func runFindCommand(args []string) {
+	fs := flag.NewFlagSet("find", flag.ExitOnError)
+	var space, contributor, creator, output string
+	var titleOnly bool
+	var limit, start int
+	fs.StringVar(&space, "space", "", "Filter by space key")
+	fs.StringVar(&contributor, "contributor", "", "Filter by contributor username")
+	fs.StringVar(&creator, "creator", "", "Filter by creator username")
+	fs.BoolVar(&titleOnly, "title-only", false, "Search title field only")
+	fs.IntVar(&limit, "limit", 25, "Maximum number of results")
+	fs.IntVar(&start, "start", 0, "Start index for pagination")
+	fs.StringVar(&output, "output", "table", "Output format: table, json")
+	fs.StringVar(&output, "o", "table", "Output format (shorthand)")
+	exitOnError(fs.Parse(args))
+
+	remaining := fs.Args()
+	if len(remaining) < 1 {
+		fmt.Fprintf(os.Stderr, "Usage: ccli find <keywords> [--space KEY] [--title-only] [--contributor USER] [--creator USER] [--limit N]\n")
+		os.Exit(1)
+	}
+	text := strings.Join(remaining, " ")
+
+	cql := api.BuildCQL(api.CQLParams{
+		Text:        text,
+		TitleOnly:   titleOnly,
+		Space:       space,
+		Contributor: contributor,
+		Creator:     creator,
+	})
+
+	logger.Debug("find command", "cql", cql)
+
+	c, err := newClientFromConfig()
+	exitOnError(err)
+
+	ctx, cancel := makeContext()
+	defer cancel()
+
+	svc := api.NewSearchService(c)
+	resp, err := svc.SearchWithHistory(ctx, cql, limit, start)
+	exitOnError(err)
+
+	rows := searchResultsToRichRows(resp.Results)
+
+	f := format.New(format.ParseMode(output))
+	exitOnError(f.FormatRichPages(os.Stdout, rows))
+}
+
+// --- Pages command ---
+
+func runPagesCommand(args []string) {
+	fs := flag.NewFlagSet("pages", flag.ExitOnError)
+	var space, title, contributor, creator, output string
+	var limit, start int
+	fs.StringVar(&space, "space", "", "Filter by space key")
+	fs.StringVar(&title, "title", "", "Filter by title (supports * ? wildcards)")
+	fs.StringVar(&contributor, "contributor", "", "Filter by contributor username")
+	fs.StringVar(&creator, "creator", "", "Filter by creator username")
+	fs.IntVar(&limit, "limit", 25, "Maximum number of results")
+	fs.IntVar(&start, "start", 0, "Start index for pagination")
+	fs.StringVar(&output, "output", "table", "Output format: table, json")
+	fs.StringVar(&output, "o", "table", "Output format (shorthand)")
+	exitOnError(fs.Parse(args))
+
+	params := api.CQLParams{
+		Title:       title,
+		Space:       space,
+		Contributor: contributor,
+		Creator:     creator,
+	}
+
+	// Require at least one filter
+	if space == "" && title == "" && contributor == "" && creator == "" {
+		fmt.Fprintf(os.Stderr, "Usage: ccli pages --space KEY [--title PATTERN] [--contributor USER] [--creator USER] [--limit N]\n")
+		fmt.Fprintf(os.Stderr, "At least one filter flag is required.\n")
+		os.Exit(1)
+	}
+
+	cql := api.BuildCQL(params)
+
+	logger.Debug("pages command", "cql", cql)
+
+	c, err := newClientFromConfig()
+	exitOnError(err)
+
+	ctx, cancel := makeContext()
+	defer cancel()
+
+	svc := api.NewSearchService(c)
+	resp, err := svc.SearchWithHistory(ctx, cql, limit, start)
+	exitOnError(err)
+
+	rows := searchResultsToRichRows(resp.Results)
+
+	f := format.New(format.ParseMode(output))
+	exitOnError(f.FormatRichPages(os.Stdout, rows))
+}
+
+// searchResultsToRichRows converts search results to rich page rows for display.
+func searchResultsToRichRows(results []api.SearchResult) []format.RichPageRow {
+	rows := make([]format.RichPageRow, 0, len(results))
+	for _, r := range results {
+		if r.Content == nil {
+			continue
+		}
+		c := r.Content
+		row := format.RichPageRow{
+			ID:    c.ID,
+			Title: c.Title,
+		}
+		if c.Space != nil {
+			row.Space = c.Space.Key
+		}
+		if c.History != nil {
+			row.CreatedBy = displayName(c.History.CreatedBy)
+			row.CreatedDate = formatTime(c.History.CreatedDate)
+			if c.History.LastUpdated != nil {
+				row.ModifiedBy = displayName(c.History.LastUpdated.By)
+				row.ModifiedDate = formatTime(c.History.LastUpdated.When)
+			}
+		}
+		rows = append(rows, row)
+	}
+	return rows
 }

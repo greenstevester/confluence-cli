@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,6 +22,8 @@ func testClient(handler http.Handler) (*client.Client, *httptest.Server) {
 }
 
 func TestListPages(t *testing.T) {
+	createdDate := time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC)
+
 	c, srv := testClient(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/rest/api/content" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
@@ -32,9 +35,21 @@ func TestListPages(t *testing.T) {
 			t.Errorf("expected type=page, got %q", r.URL.Query().Get("type"))
 		}
 
+		// Verify expand includes history
+		expand := r.URL.Query().Get("expand")
+		if !strings.Contains(expand, "history") {
+			t.Errorf("expected expand to contain 'history', got %q", expand)
+		}
+
 		resp := PaginatedResponse[Page]{
 			Results: []Page{
-				{ID: "1", Title: "Page One", Status: "current"},
+				{
+					ID: "1", Title: "Page One", Status: "current",
+					History: &History{
+						CreatedBy:   &User{DisplayName: "Jane Smith"},
+						CreatedDate: createdDate,
+					},
+				},
 				{ID: "2", Title: "Page Two", Status: "current"},
 			},
 			Size:  2,
@@ -58,23 +73,51 @@ func TestListPages(t *testing.T) {
 	if resp.Results[0].Title != "Page One" {
 		t.Errorf("expected 'Page One', got %q", resp.Results[0].Title)
 	}
+	// Verify history was decoded
+	if resp.Results[0].History == nil {
+		t.Fatal("expected history on first result, got nil")
+	}
+	if resp.Results[0].History.CreatedBy.DisplayName != "Jane Smith" {
+		t.Errorf("expected creator 'Jane Smith', got %q", resp.Results[0].History.CreatedBy.DisplayName)
+	}
+	// Second page has no history — should be nil-safe
+	if resp.Results[1].History != nil {
+		t.Errorf("expected nil history on second result")
+	}
 }
 
 func TestGetPage(t *testing.T) {
+	createdDate := time.Date(2025, 3, 10, 9, 0, 0, 0, time.UTC)
+	modifiedDate := time.Date(2025, 6, 1, 16, 45, 0, 0, time.UTC)
+
 	c, srv := testClient(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/rest/api/content/12345" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 
+		// Verify default expand includes history
+		expand := r.URL.Query().Get("expand")
+		if !strings.Contains(expand, "history") {
+			t.Errorf("expected expand to contain 'history', got %q", expand)
+		}
+
 		page := Page{
-			ID:     "12345",
-			Title:  "Test Page",
-			Status: "current",
+			ID:      "12345",
+			Title:   "Test Page",
+			Status:  "current",
 			Version: &Version{Number: 3},
 			Body: &PageBody{
 				Storage: &ContentRepresentation{
 					Value:          "<p>Hello</p>",
 					Representation: "storage",
+				},
+			},
+			History: &History{
+				CreatedBy:   &User{DisplayName: "Alice", Username: "alice"},
+				CreatedDate: createdDate,
+				LastUpdated: &LastUpdated{
+					By:   &User{DisplayName: "Charlie", Username: "charlie"},
+					When: modifiedDate,
 				},
 			},
 		}
@@ -95,6 +138,21 @@ func TestGetPage(t *testing.T) {
 	}
 	if page.Version.Number != 3 {
 		t.Errorf("expected version 3, got %d", page.Version.Number)
+	}
+	if page.History == nil {
+		t.Fatal("expected history, got nil")
+	}
+	if page.History.CreatedBy.DisplayName != "Alice" {
+		t.Errorf("expected creator 'Alice', got %q", page.History.CreatedBy.DisplayName)
+	}
+	if !page.History.CreatedDate.Equal(createdDate) {
+		t.Errorf("expected created date %v, got %v", createdDate, page.History.CreatedDate)
+	}
+	if page.History.LastUpdated == nil {
+		t.Fatal("expected lastUpdated, got nil")
+	}
+	if page.History.LastUpdated.By.DisplayName != "Charlie" {
+		t.Errorf("expected modifier 'Charlie', got %q", page.History.LastUpdated.By.DisplayName)
 	}
 }
 

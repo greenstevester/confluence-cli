@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"strconv"
 
 	"github.com/greenstevester/confluence-cli/internal/client"
 )
@@ -34,9 +35,9 @@ func (s *PageService) ListPages(ctx context.Context, spaceKey, title, status str
 		q.Set("status", status)
 	}
 	if limit > 0 {
-		q.Set("limit", fmt.Sprintf("%d", limit))
+		q.Set("limit", strconv.Itoa(limit))
 	}
-	q.Set("expand", "version,space")
+	q.Set("expand", "version,space,history,history.lastUpdated")
 
 	var resp PaginatedResponse[Page]
 	if err := s.client.Get(ctx, apiPath+"/content", q, &resp); err != nil {
@@ -51,7 +52,7 @@ func (s *PageService) GetPage(ctx context.Context, pageID, expand string) (*Page
 	if expand != "" {
 		q.Set("expand", expand)
 	} else {
-		q.Set("expand", "version,space,body.storage")
+		q.Set("expand", "version,space,body.storage,history,history.lastUpdated")
 	}
 
 	var page Page
