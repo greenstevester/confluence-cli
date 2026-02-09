@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code when working with code in this repository.
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Project Overview
 
@@ -10,14 +10,18 @@ Go CLI (`ccli`) for Atlassian Confluence Server/Data Center. Single binary, zero
 
 ```bash
 make build              # Build for current platform → build/ccli
-make build-windows      # Cross-compile for Windows AMD64
-make build-macos        # Cross-compile for macOS (Intel + Apple Silicon)
-make build-all          # Build for Linux/macOS/Windows (amd64+arm64)
 make test               # Run all tests with race detection
-make test-short         # Run short tests
-make lint               # Run golangci-lint
+make test-short         # Run short tests only
+make lint               # Run golangci-lint (v2.4.0, auto-installs)
 make ci                 # Full CI pipeline: clean, mod, fmt, vet, lint, test, build
-make coverage           # Generate coverage report
+make coverage           # Generate coverage report → coverage.html
+make build-all          # Build for Linux/macOS/Windows (amd64+arm64)
+```
+
+Run a single test:
+```bash
+go test -v -run TestListPages ./internal/api/
+go test -v -run TestGetPage ./internal/api/
 ```
 
 ## Architecture
@@ -28,39 +32,41 @@ make coverage           # Generate coverage report
 CLI (cmd/ccli/main.go)  →  API Layer (internal/api/)  →  HTTP Client (internal/client/)
 ```
 
-- **`cmd/ccli/main.go`**: Entry point, two-level subcommand dispatch (`ccli page list`, `ccli space get`), flag parsing
-- **`internal/api/`**: Typed API functions — build query params, call client, decode JSON responses
-- **`internal/client/`**: Shared HTTP client with Bearer auth, retry on 429/5xx, 10MB response limit
-- **`internal/config/`**: .env file loading + environment variable config
-- **`internal/format/`**: Table (tabwriter) and JSON output formatters
-- **`internal/banner/`**: Version banner display
+- **`cmd/ccli/main.go`**: Entry point with manual two-level subcommand dispatch (`ccli page list`, `ccli space get`). Each `run*` function creates its own `flag.FlagSet` — no CLI framework used.
+- **`internal/api/`**: Typed API service structs (`PageService`, `SpaceService`, `SearchService`) that build query params, call client, and decode JSON. Uses generic `PaginatedResponse[T]` for list endpoints. All Confluence REST types live in `types.go`.
+- **`internal/client/`**: Shared HTTP client with Bearer auth, retry with exponential backoff on 429/5xx (1s→2s→4s, capped at 10s), 10MB response size limit.
+- **`internal/client/errors.go`**: `APIError` struct with sentinel checks: `IsNotFound()`, `IsAuthError()`, `IsRateLimited()`. Error messages match specific HTTP status codes (401→"Authentication failed", 403→"Permission denied", etc.).
+- **`internal/config/`**: Loads `.env` file (CWD) → environment variables → error if required fields missing. Env vars take priority over `.env` values.
+- **`internal/format/`**: `Formatter` interface with `TableFormatter` (tabwriter) and `JSONFormatter` implementations. Adding a new output type requires implementing the `Formatter` interface.
+- **`internal/banner/`**: Version banner display.
 
 ### Key Design Decisions
 
-- **Zero external dependencies** — stdlib only (`net/http`, `encoding/json`, `text/tabwriter`, `flag`, `log/slog`)
-- **Bearer token auth** — `Authorization: Bearer <PAT>`, matching the Java MCP server
-- **Two-level subcommands** — resource-grouped: `ccli page list`, `ccli space get`, `ccli search`
-- **Table default, JSON via `--output json`** — table for humans, JSON for scripting
-- **Auto-fetch version on update** — if `--version` omitted, GET the page first
-- **Retry with exponential backoff** — on 429 and 5xx (1s→2s→4s, max 3 retries)
+- **Stdlib only** — `net/http`, `encoding/json`, `text/tabwriter`, `flag`, `log/slog`. No external deps.
+- **Bearer token auth** — `Authorization: Bearer <PAT>` header on every request.
+- **Table default, JSON via `--output json`** — table for humans, JSON for scripting.
+- **Auto-fetch version on update** — if `--version` omitted in `page update`, fetches the page first to get current version number.
+- **ldflags version injection** — `version`, `buildTime`, `commit` set at build time via Makefile.
 
-### Configuration Priority
+### Configuration
 
-`.env` file (CWD) → Environment variables → error if required fields missing
+Required env vars: `CONFLUENCE_URL`, `CONFLUENCE_TOKEN`
+Optional: `CCLI_TIMEOUT` (default `30s`), `CCLI_RETRIES` (default `3`)
 
-Required: `CONFLUENCE_URL`, `CONFLUENCE_TOKEN`
+### Test Patterns
 
-### Error Handling
+Tests use `httptest.Server` to mock the Confluence API. The shared `testClient()` helper in `internal/api/pages_test.go` creates a test HTTP server + client pair with retries disabled. Follow this pattern for new API tests.
 
-`APIError` struct with sentinel checks: `IsNotFound()`, `IsAuthError()`, `IsRateLimited()`.
-Error messages match the Java server: 401→"Authentication failed", 403→"Permission denied", etc.
+### Linting
+
+golangci-lint v2.4.0 with `version: "2"` config format (`.golangci.yml`). Notable enabled linters: `gosec`, `govet` with shadow detection, `errcheck` with type assertion and blank checks, `prealloc`, `unparam`.
 
 ## Key Conventions
 
-- **No external dependencies** — stdlib only
-- **Test naming**: `*_test.go` colocated with source
-- **ldflags version injection**: `version`, `buildTime`, `commit` set at build time
-- **Base module**: `github.com/greenstevester/confluence-cli`
+- **Module path**: `github.com/greenstevester/confluence-cli`
+- **Test files**: `*_test.go` colocated with source
+- **Subcommand pattern**: Each `run*()` function owns its own `flag.FlagSet`, parses its own args
+- **Output pattern**: CLI functions build `format.*Row`/`format.*Detail` structs, pass to `Formatter`
 
 ## REST API Endpoints
 
