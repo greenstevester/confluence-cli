@@ -1,0 +1,133 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.gitignore'
+      - 'LICENSE'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+  id-token: write
+
+env:
+  GO_VERSION: '1.25'
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Run tests
+        run: make test
+
+      - name: Run linters
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.4.0
+          args: --timeout=5m
+
+  release:
+    name: Release
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version: ${{ env.GO_VERSION }}
+        cache: true
+
+    - name: Generate tag
+      id: tag
+      run: |
+        git fetch --tags --force
+        LATEST_TAG=$(git tag -l 'v*' | sort -V | tail -n1)
+        if [ -z "$LATEST_TAG" ]; then
+          LATEST_TAG="v0.0.0"
+        fi
+        VERSION=$(echo "$LATEST_TAG" | sed 's/^v//')
+        IFS='.' read -ra VERSION_PARTS <<< "$VERSION"
+        MAJOR=${VERSION_PARTS[0]:-0}
+        MINOR=${VERSION_PARTS[1]:-0}
+        PATCH=${VERSION_PARTS[2]:-0}
+
+        # Read commit message into env var for safe pattern matching
+        COMMIT_MSG=$(git log -1 --pretty=%B)
+        if echo "$COMMIT_MSG" | grep -q "BREAKING CHANGE" || echo "$COMMIT_MSG" | grep -q "^feat!:"; then
+          MAJOR=$((MAJOR + 1)); MINOR=0; PATCH=0
+        elif echo "$COMMIT_MSG" | grep -q "^feat:"; then
+          MINOR=$((MINOR + 1)); PATCH=0
+        else
+          PATCH=$((PATCH + 1))
+        fi
+
+        NEW_TAG="v${MAJOR}.${MINOR}.${PATCH}"
+        ATTEMPTS=0
+        while git rev-parse "$NEW_TAG" >/dev/null 2>&1; do
+          PATCH=$((PATCH + 1))
+          NEW_TAG="v${MAJOR}.${MINOR}.${PATCH}"
+          ATTEMPTS=$((ATTEMPTS + 1))
+          if [ $ATTEMPTS -ge 100 ]; then
+            echo "Error: Unable to find available tag"
+            exit 1
+          fi
+        done
+
+        echo "tag=$NEW_TAG" >> "$GITHUB_OUTPUT"
+
+    - name: Create and push tag
+      env:
+        RELEASE_TAG: ${{ steps.tag.outputs.tag }}
+      run: |
+        git config user.name "github-actions[bot]"
+        git config user.email "github-actions[bot]@users.noreply.github.com"
+        git tag -a "$RELEASE_TAG" -m "Release $RELEASE_TAG"
+        git push origin "$RELEASE_TAG"
+
+    - name: Run GoReleaser
+      uses: goreleaser/goreleaser-action@v5
+      with:
+        distribution: goreleaser
+        version: latest
+        args: release --clean
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  notify:
+    name: Notify
+    runs-on: ubuntu-latest
+    needs: [release]
+    if: always()
+
+    steps:
+    - name: Notify on success
+      if: needs.release.result == 'success'
+      run: echo "Release completed successfully!"
+
+    - name: Notify on failure
+      if: needs.release.result == 'failure'
+      run: echo "Release failed!"

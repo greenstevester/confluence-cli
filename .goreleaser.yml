@@ -1,0 +1,112 @@
+version: 1
+
+project_name: ccli
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: ccli
+    main: ./cmd/ccli
+    binary: ccli
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    env:
+      - CGO_ENABLED=0
+    ldflags:
+      - -s -w
+      - -X main.version={{.Version}}
+      - -X main.commit={{.Commit}}
+      - -X 'main.buildTime={{.Date}}'
+    flags:
+      - -trimpath
+
+archives:
+  - id: default
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - README.md
+      - LICENSE
+
+checksum:
+  name_template: "checksums.txt"
+
+changelog:
+  sort: asc
+  use: github
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+      - Merge pull request
+      - Merge branch
+  groups:
+    - title: "New Features"
+      regexp: "^.*feat[(\\w)]*:+.*$"
+      order: 0
+    - title: "Bug Fixes"
+      regexp: "^.*fix[(\\w)]*:+.*$"
+      order: 1
+    - title: "Other Changes"
+      order: 999
+
+release:
+  github:
+    owner: greenstevester
+    name: confluence-cli
+  draft: false
+  prerelease: auto
+  mode: replace
+  header: |
+    # ccli {{.Tag}}
+
+    **Lightweight CLI for Atlassian Confluence Server/Data Center.**
+
+    ## Quick Start
+
+    ```bash
+    export CONFLUENCE_URL=http://your-confluence:8090
+    export CONFLUENCE_USERNAME=admin
+    export CONFLUENCE_TOKEN=your-PAT
+
+    ccli space list
+    ccli page list --space-key DS
+    ccli search "type=page and space=DS"
+    ```
+
+    ## Download
+
+    **Windows:**
+    ```powershell
+    # Download ccli_{{.Tag}}_windows_amd64.zip and add ccli.exe to PATH
+    ```
+
+    **Linux / macOS:**
+    ```bash
+    curl -L -o ccli.tar.gz https://github.com/greenstevester/confluence-cli/releases/download/{{.Tag}}/ccli_{{.Tag}}_$(uname -s | tr '[:upper:]' '[:lower:]')_amd64.tar.gz
+    tar -xzf ccli.tar.gz
+    chmod +x ccli
+    sudo mv ccli /usr/local/bin/
+    ```
+
+nfpms:
+  - id: packages
+    package_name: ccli
+    file_name_template: "{{ .ConventionalFileName }}"
+    vendor: Steven Greensill
+    homepage: https://github.com/greenstevester/confluence-cli
+    maintainer: greenstevester
+    description: Lightweight CLI for Atlassian Confluence
+    license: MIT
+    formats:
+      - deb
+      - rpm
+      - apk
+    bindir: /usr/bin
